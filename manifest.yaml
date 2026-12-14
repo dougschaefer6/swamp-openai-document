@@ -1,0 +1,27 @@
+manifestVersion: 1
+name: "@dougschaefer/openai-document"
+version: "2026.12.14.2"
+description: "OpenAI-powered document and webpage generation — analyze and enhance .pptx/.docx, design PDFs from natural language, compose decks from outlines using your own theme template, and generate self-contained HTML/CSS pages from reference designs via vision, review built HTML decks for layout and repetition problems before export, and list available models with their shutdown dates. Accepts any current model ID and checks it before spending tokens. Vault-based API key, headless Chromium for rendering."
+license: MIT
+repository: https://github.com/dougschaefer6/swamp-openai-document
+additionalFiles:
+  - README.md
+  - LICENSE.txt
+labels:
+  - openai
+  - document
+  - pptx
+  - docx
+  - powerpoint
+  - word
+  - pdf
+  - html
+  - webpage
+  - design
+  - vision
+  - presentation
+  - ai
+  - generation
+  - template
+models:
+  - openai-document/document.ts
