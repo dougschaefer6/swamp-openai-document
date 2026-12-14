@@ -25,3 +25,7 @@ labels:
   - template
 models:
   - openai-document/document.ts
+
+# Resolve models, workflows and skills relative to this manifest (repo-root layout).
+paths:
+  base: manifest
