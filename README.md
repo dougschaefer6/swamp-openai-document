@@ -1,10 +1,12 @@
 # OpenAI Document Extension for Swamp
 
-A swamp extension that reads, modifies, and generates Microsoft Office documents (`.pptx` and `.docx`), composes full decks from outlines using your own theme template, and produces pixel-perfect PDFs and self-contained HTML/CSS pages from natural language and visual references — all through the OpenAI API. Text content can be analyzed, rewritten, or generated from scratch while keeping the original formatting and design intact, and the rendering methods produce print-quality output via headless Chromium.
+A swamp extension that reads, modifies, and generates Microsoft Office documents (`.pptx` and `.docx`), composes full decks from outlines using your own theme template, and produces pixel-perfect PDFs and self-contained HTML/CSS pages from natural language and visual references, all through the OpenAI API. Text content can be analyzed, rewritten, or generated from scratch while keeping the original formatting and design intact, and the rendering methods produce print-quality output via headless Chromium.
 
-This is built for the case where you have a working template — a proposal, a deck, a report — and you want AI to fill it in, polish it, or restructure its content without producing the unstyled, default-formatted output you get from typical AI document tools. The extension parses OOXML directly, so it works with any compliant `.pptx` or `.docx` file regardless of the editor that produced it. The `compose` method takes any branded `.pptx` template and turns an outline into a fully-populated deck (your-theme version of what Gamma does), and `webpageDesign` produces self-contained HTML/CSS pages that mimic the visual language of one or more reference design images via GPT vision.
+This is built for the case where you have a working template (a proposal, a deck, a report) and you want AI to fill it in, polish it, or restructure its content without producing the unstyled, default-formatted output you get from typical AI document tools. The extension parses OOXML directly, so it works with any compliant `.pptx` or `.docx` file regardless of the editor that produced it. The `compose` method takes any branded `.pptx` template and turns an outline into a fully-populated deck (your-theme version of what Gamma does), and `webpageDesign` produces self-contained HTML/CSS pages that mimic the visual language of one or more reference design images via GPT vision.
 
 ## Prerequisites
+
+The extension needs three things in place before any method will run, and the third applies only to the methods that render pages through a browser:
 
 - An OpenAI API account ([platform.openai.com](https://platform.openai.com)) with access to current chat-completions models (the defaults are `gpt-6-luna` and `gpt-6.1-terra`)
 - Swamp installed and a repository initialized
@@ -15,6 +17,8 @@ This is built for the case where you have a working template — a proposal, a d
 The headless browser runs with Chromium's sandbox on, because `webpageDesign` screenshots arbitrary third-party reference pages. `--no-sandbox` is added only when swamp runs as root (uid 0), where Chromium refuses to start sandboxed, or when you set `SWAMP_CHROMIUM_NO_SANDBOX=1` for a host where the sandbox cannot start, such as some containers. Prefer running as a non-root user over setting the variable.
 
 ## Installation
+
+The extension installs from the swamp registry with a single pull:
 
 ```bash
 swamp extension pull @dougschaefer/openai-document
@@ -38,6 +42,8 @@ swamp model create @dougschaefer/openai-document docs \
 
 ## Methods
 
+The extension exposes eight methods, and they fall into three groups: `analyze`, `enhance`, `generate` and `compose` work on OOXML documents, `design`, `webpageDesign` and `reviewDeck` work on HTML and the headless browser, and `listModels` checks what the API key can reach.
+
 | Method | Description |
 |--------|-------------|
 | `analyze` | Parse a `.pptx` or `.docx` and return its structure (slides, sections, paragraphs, speaker notes) as a JSON-stringified content tree |
@@ -51,7 +57,11 @@ swamp model create @dougschaefer/openai-document docs \
 
 ## Usage
 
+The examples below run against the `docs` model instance created under Setup, and each one shows the minimum input a method needs along with the optional inputs most worth knowing.
+
 ### Analyze a Document
+
+`analyze` reads a document without making a billed OpenAI call, which makes it the cheap first step when a workflow needs to know what a file contains before deciding what to do with it.
 
 ```bash
 swamp model method run docs analyze --input '{
@@ -62,6 +72,8 @@ swamp model method run docs analyze --input '{
 Returns the document's heading structure, paragraph count, and full text content. The output artifact has a `content` field (JSON-stringified) that downstream models or workflows can read with CEL expressions to drive further automation.
 
 ### Enhance an Existing Document
+
+`enhance` takes an existing document and a set of plain-language instructions, and rewrites the text in place:
 
 ```bash
 swamp model method run docs enhance --input '{
@@ -81,6 +93,8 @@ How replacements are applied, for `enhance`, `generate`, and `compose` alike:
 
 ### Generate from a Template
 
+`generate` treats the source file as a structure to fill rather than text to polish, so the instructions and context describe the content you want rather than the edits you want made:
+
 ```bash
 swamp model method run docs generate --input '{
   "templatePath": "/absolute/path/to/template.pptx",
@@ -92,6 +106,8 @@ swamp model method run docs generate --input '{
 The slide layouts, master slides, theme colors, and image placements stay; the text in each slide is replaced with content GPT generates from your instructions and context.
 
 ### Design a PDF From Instructions
+
+`design` starts from nothing but a description, as GPT writes the full HTML and CSS and headless Chromium renders the PDF:
 
 ```bash
 swamp model method run docs design --input '{
@@ -113,7 +129,7 @@ swamp model method run docs design --input '{
 
 ### Compose a Deck From an Outline
 
-Use a branded `.pptx` template as the theme — every slide in the template becomes one card in the output. Compose generates a per-slide title, body, and speaker notes from your outline and replaces the template's existing text in place. Speaker notes go into the body placeholder of the notes slide that each slide links to in its `.rels` part, one paragraph per line, keeping the template's paragraph and run formatting; slides without a notes slide in the template get none.
+Use a branded `.pptx` template as the theme, and every slide in the template becomes one card in the output. Compose generates a per-slide title, body, and speaker notes from your outline and replaces the template's existing text in place. Speaker notes go into the body placeholder of the notes slide that each slide links to in its `.rels` part, one paragraph per line, keeping the template's paragraph and run formatting; slides without a notes slide in the template get none.
 
 ```bash
 swamp model method run docs compose --input '{
@@ -125,7 +141,7 @@ swamp model method run docs compose --input '{
 }'
 ```
 
-Pre-trim or duplicate slides in the template to control how many cards you want — the method walks one slide per template slide.
+Pre-trim or duplicate slides in the template to control how many cards you want, since the method walks one slide per template slide.
 
 ### Design a Webpage From References
 
@@ -150,14 +166,16 @@ swamp model method run docs webpageDesign --input '{
 
 For slide decks and other paginated output, four inputs move the failure-prone work out of the model and into deterministic post-processing:
 
-- `fontFiles` — local `.woff2`/`.woff`/`.ttf`/`.otf` files embedded as `@font-face` data URIs after generation. The model is only told the family names exist; it is forbidden from writing `@font-face`, `@import`, or base64 itself (a token-capped completion cannot carry font bytes and will hallucinate them).
-- `inlineLocalAssets` — after generation, every local absolute-path image reference (`img src` and CSS `url()`) is inlined as a data URI, so the HTML artifact is fully self-contained and portable.
-- `deckContract` — appends hard sizing/fragmentation rules to the prompt (fixed-size `section.slide` pages, no viewport clamps, decor conventions), injects print-safety guard CSS after generation (Chromium's print pipeline scales the whole document when anything exceeds the page width, which silently drops images that straddle page breaks), validates that referenced local assets exist, and checks the rendered PDF's page count against the slide count. The result lands in the data record as a `preflight` block: `{ slideCount, pdfPages, pageCountMatch, missingAssets }`, declared in the `document` schema so a workflow can gate on it, for example `${{ data.latest("docs", "<outputName>").attributes.preflight.pageCountMatch == true }}`. `pdfPages` and `pageCountMatch` are `null` when no PDF was rendered. `embeddedFonts` and `inlinedAssets` are recorded alongside it.
-- `pageWidth` / `pageHeight` — deck page size in px, default 1280x720 (16:9).
+- `fontFiles`: local `.woff2`/`.woff`/`.ttf`/`.otf` files embedded as `@font-face` data URIs after generation. The model is only told the family names exist; it is forbidden from writing `@font-face`, `@import`, or base64 itself (a token-capped completion cannot carry font bytes and will hallucinate them).
+- `inlineLocalAssets`: after generation, every local absolute-path image reference (`img src` and CSS `url()`) is inlined as a data URI, so the HTML artifact is fully self-contained and portable.
+- `deckContract`: appends hard sizing/fragmentation rules to the prompt (fixed-size `section.slide` pages, no viewport clamps, decor conventions), injects print-safety guard CSS after generation (Chromium's print pipeline scales the whole document when anything exceeds the page width, which silently drops images that straddle page breaks), validates that referenced local assets exist, and checks the rendered PDF's page count against the slide count. The result lands in the data record as a `preflight` block: `{ slideCount, pdfPages, pageCountMatch, missingAssets }`, declared in the `document` schema so a workflow can gate on it, for example `${{ data.latest("docs", "<outputName>").attributes.preflight.pageCountMatch == true }}`. `pdfPages` and `pageCountMatch` are `null` when no PDF was rendered. `embeddedFonts` and `inlinedAssets` are recorded alongside it.
+- `pageWidth` / `pageHeight`: deck page size in px, default 1280x720 (16:9).
 
 The `@dougschaefer/branded-deck` extension ships a `compose-branded-deck` workflow that drives this method with `deckContract` and `inlineLocalAssets` on by default.
 
 ### Review a Built Deck
+
+`reviewDeck` checks a finished HTML deck before it is exported, and the `failOn` and `waive` inputs decide what counts as a failure:
 
 ```bash
 swamp model method run docs reviewDeck --input '{
@@ -172,6 +190,8 @@ swamp model method run docs reviewDeck --input '{
 With `critique` on (the default), the review sheets go to GPT vision for a design critique of balance, spacing, and alignment. Pass `houseRules` to describe the deliberate conventions of your template so the critique does not report them. Every finding has a severity, and `failOn` sets the lowest severity that fails the review; `waive` accepts a check name (`repeated-phrase`) or a `slide:check` pair (`7:layout-repeat`). The `deckReview` resource records the findings, the sheet paths, a Markdown summary path, and the `passed` flag a workflow can gate export on. I report at most 25 repeated phrases and set `phrasesTruncated` when there were more. If the critique of a review sheet fails, I record a `design-critique-failed` warning rather than letting an unreviewed sheet pass silently. With `critique` off the method makes no OpenAI call at all.
 
 ### List Available Models
+
+`listModels` is the read-only way to see which model IDs your key can use, optionally narrowed by a substring filter:
 
 ```bash
 swamp model method run docs listModels --input '{"filter": "gpt-6"}'
